@@ -3,10 +3,14 @@ let margin = {top: 10, right: 60, bottom: 30, left: 60},
     height = 750 - margin.top - margin.bottom;
 
 
-
+let container = d3.select("body")
+    .append("container")
+    .style("display", "flex")
+    .style("align-items", "flex-start")
+    .style("gap", "10px");
 
 // append the svg object to the body of the page
-let svg = d3.select("body")
+let svg = container
     .append("svg")
     .style("background-color", "white")
     .attr("width", width + margin.left + margin.right)
@@ -29,9 +33,11 @@ let g = chart.append("g")
     .attr("clip-path", "url(#chart-clip)");
 
 let Pairwise = 0
-    , Voronoi = 0;
+    ,Voronoi = 0;
 
 let delaunay = null;
+
+let axisOn = 0;
 
 
 
@@ -54,8 +60,42 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
         d0 = res2;
         dE = res3;
 
-        console.log(umap);
+        console.log(d0);
+        console.log(dE);
+
+        let d0_max = d3.max(Object.values(d0)
+            .flatMap(inner => Object.values(inner).map(Number)));
+        let dE_max = d3.max(Object.values(dE)
+            .flatMap(inner => Object.values(inner).map(Number)));
+        const d0_mean = null;
+        const dE_mean = null;
+        const d0_std = null;
+        const dE_std = null;
+
+        //console.log(umap);
+        //console.log(d0_max);
+        //console.log(d0);
         //console.log(dE);
+        //console.log(dE[0][1]);
+
+        let temp = Object.keys(d0).length -1;
+
+        //console.log(temp);
+
+        for ( let i = 0; i < temp; i++ ) {
+            for ( let j = 0; j < temp; j++ ) {
+                d0[i][j+1] = d0[i][j+1] / d0_max;
+                dE[i][j+1] = dE[i][j+1] / dE_max;
+            }
+        }
+
+        //console.log(d0);
+        //console.log(dE);
+
+        d0_max = d3.max(Object.values(d0)
+            .flatMap(inner => Object.values(inner).map(Number)));
+        dE_max = d3.max(Object.values(dE)
+            .flatMap(inner => Object.values(inner).map(Number)));
 
         diff = d0.map(function (r1, i) {
             const r2 = dE[i]
@@ -72,7 +112,8 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
             distances: diff[i]
         }));
 
-        //console.log(diff[0]);
+        console.log(diff[0]);
+        console.log(nD[0].distances);
 
         let na = [];
 
@@ -101,12 +142,40 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
             .call(yaxis);
 
 
-        const colorScale = d3.scaleSequential(d3.interpolateRgb('#4f34eb','#eb343a'))
+        function toggleAxes() {
+            if(axisOn === 0) {
+                xaxisg.selectAll("text").style("display", "none");
+                xaxisg.selectAll(".tick").style("display", "none");
+                yaxisg.selectAll("text").style("display", "none");
+                yaxisg.selectAll(".tick").style("display", "none");
+            } else {
+                xaxisg.selectAll("text").style("display", null);
+                xaxisg.selectAll(".tick").style("display", null);
+                yaxisg.selectAll("text").style("display", null);
+                yaxisg.selectAll(".tick").style("display", null);
+            }
+        }
+
+        toggleAxes()
+
+
+        const allDistances = Object.values(diff)
+            .flatMap(inner => Object.values(inner).map(Number));
+        const minDist = d3.min(allDistances);
+        const maxDist = d3.max(allDistances);
+
+        console.log(minDist);
+        console.log(maxDist);
+
+        console.log(nD);
+        console.log(diff)
+
+        const colorScale = d3.scaleSequential(d3.interpolateRgb('#FFFFFF','#de2929'))
+            .domain([0, 1]);
 
 
         delaunay = d3.Delaunay.from(umap, d => x(d.x), d => y(d.y));
         let voronoi = delaunay.voronoi([0, 0, width, height]);
-
 
 
         let vg = g.append("g"),
@@ -118,6 +187,22 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                 .selectAll("line")
                 .attr("class", "pairwise");
 
+        let pointg = g.append('g'),
+            points = pointg
+                .selectAll("circle")
+                .attr("class", "data-point");
+
+
+        function isInViewport(d) {
+
+            let currX = d3.zoomTransform(svg.node()).rescaleX(x);
+            let currY = d3.zoomTransform(svg.node()).rescaleY(y);
+            const px = currX(d.x);
+            const py = currY(d.y);
+            let temp = px >= 0 && px <= width && py >= 0 && py <= height
+            //console.log(temp)
+            return px >= 0 && px <= width && py >= 0 && py <= height;
+        }
 
 
         let voronoiPolygons = function() {
@@ -135,6 +220,7 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
             if(Voronoi === 0) {
                 vlines
                     .attr("stroke", "#FFFFFF")
+                    .attr("fill", "none")
 
             } else {
                 vlines
@@ -142,8 +228,13 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                     .join("path")
                     .attr("d", (d, i) => voronoi.renderCell(i))
                     .attr("stroke","grey")
-                    .attr("fill", "none")
                     .attr("stroke-width", 2)
+                    .attr("fill", (d, i) => {
+                        if (currentPoint)
+                        {return colorScale(currentPoint.distances[i+1]);}
+                        else { return "none"}})
+                    .style("fill-opacity", 0.35);
+
             }
         }
 
@@ -155,11 +246,6 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                    return;
                }
 
-
-               let tIndex = nD.indexOf(currentPoint) + 1;
-
-               let otherPoints = nD.filter(d => d !== currentPoint);
-               //console.log("Drawing lines to these points:", otherPoints);
                let currX = d3.zoomTransform(svg.node()).rescaleX(x);
                let currY = d3.zoomTransform(svg.node()).rescaleY(y);
 
@@ -172,10 +258,12 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                    .append("line")
                    //.attr("stroke", colorScale(currentPoint.distances))
                    .attr("stroke", "red")
-                   .attr("stroke-width", 2)
+                   .attr("stroke-width", 3)
                    .style("opacity", 0.25)
                    .on("mouseover", mouseover)
                    .on("mouseleave", mouseleave);
+
+
 
             if(Pairwise === 0) {
                 lines.merge(lineData)
@@ -183,21 +271,37 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                     .attr("y1", currY(currentPoint.y))
                     .attr("x2", d => currX(d.x))
                     .attr("y2", d => currY(d.y))
+                    .style("display", d => (isInViewport(d) ? null : "none"))
                     //.attr("stroke", d => colorScale(d.distances[tIndex]))
                     .attr("stroke", "none");
+
+                points
+                    .attr("stroke", "gray")
+                    .style("fill", (d, i) => {
+                        if (currentPoint)
+                        {return colorScale(currentPoint.distances[i+1]);}
+                        else { return "none"}});
             } else {
+
+                points
+                    .style("fill", "black");
 
                 lines.merge(lineData)
                     .attr("x1", currX(currentPoint.x))
                     .attr("y1", currY(currentPoint.y))
                     .attr("x2", d => currX(d.x))
                     .attr("y2", d => currY(d.y))
+                    .style("display", d => (isInViewport(d) ? null : "none"))
                     //.attr("stroke", d => colorScale(d.distances[tIndex]))
-                    .attr("stroke", (d) => colorScale(currentPoint.distances[nD.indexOf(d)]));
+                    .attr("stroke", (d, i) => {
+                        if (currentPoint)
+                        {return colorScale(currentPoint.distances[i+1]);}
+                        else { return "none"}});
 
-                //Currently experiencing indexing issue with coloring lines
+                //Currently experiencing indexing issue with coloring lines SOLVED ITTTT
             }
         }
+
 
 
         let tooltip = g.append("div")
@@ -225,34 +329,37 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
 
             currentPoint = d;
 
+            voronoiPolygons();
             pairwiseLines();
+
         }
 
-
         let mouseleave = function (d) {
+            if (currentPoint) {
                 d3.select(this)
                     .transition()
                     .duration(200)
                     .style("opacity", 0.25)
+            }
 
         }
 
 
 
         // Add data points
-        let points = g.append('g')
+        points = g.append('g')
             .selectAll("circle")
             .data(nD)
             .enter()
             .append("circle")
-            .attr("class", "data-point")
+            //.attr("class", "data-point")
             .attr("cx", function (d) {
                 return x(d.x);
             })
             .attr("cy", function (d) {
                 return y(d.y);
             })
-            .attr("r", 7)
+            .attr("r", 6)
             .style("fill", "black")
             .on("click", mouseclick);
 
@@ -271,12 +378,15 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
             points
                 .attr("cx", function (d) { return nx(d.x)})
                 .attr("cy", function (d) { return ny(d.y)});
+            toggleAxes()
 
             voronoiPolygons()
 
             pairwiseLines();
 
         }
+
+
 
 
         //add zoom to svg
@@ -292,20 +402,31 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
                     .duration(200)
                     .style("opacity", 0)
                     .remove();
+                vlines
+                    .transition()
+                    .duration(200)
+                    .attr("fill", "none")
+                points
+                    .transition()
+                    .duration(200)
+                    .style("fill", "black")
+                    .style("stroke", "black")
             });
 
-        let buttons = d3.select("body")
+        let buttons = container
             .append("container")
-            //.attr("width", width + margin.left + margin.right)
             .style("display", "block")
             .style("margin", "auto")
-//.style("background-color", "white")
+
 
         buttons.append("button")
             .style("display", "block")
             .style("margin", "auto")
             .style("font-size", "14px")
-            .on("click", function() { if (Voronoi === 0) { Voronoi =1; voronoiPolygons()} else {Voronoi = 0; voronoiPolygons()}})
+            .on("click", function() {
+                if (Voronoi === 0) {
+                    Voronoi =1; voronoiPolygons()}
+                else {Voronoi = 0; voronoiPolygons()}})
             .append("text")
             .text("Voronoi")
 
@@ -313,9 +434,23 @@ Promise.all([d3.dsv('\t', 'xs_mm.palate.12.5.exp.umap.tsv', (d) => {
             .style("display", "block")
             .style("margin", "auto")
             .style("font-size", "14px")
-            .on("click", function() { if (Pairwise === 0) { Pairwise =1; pairwiseLines();} else {Pairwise = 0; pairwiseLines();}})
+            .on("click", function() {
+                if (Pairwise === 0) {
+                    Pairwise = 1; pairwiseLines();}
+                else {Pairwise = 0; pairwiseLines();}})
             .append("text")
             .text("Pairwise Lines")
+
+        buttons.append("button")
+            .style("display", "block")
+            .style("margin", "auto")
+            .style("font-size", "14px")
+            .on("click", function() {
+                if (axisOn === 0) {
+                    axisOn = 1; toggleAxes();}
+                else {axisOn = 0; toggleAxes();}})
+            .append("text")
+            .text("Toggle Axes")
 
 
 
