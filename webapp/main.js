@@ -2,7 +2,6 @@ let margin = {top: 10, right: 60, bottom: 30, left: 60},
     width = 750 - margin.left - margin.right,
     height = 750 - margin.top - margin.bottom;
 
-
 let container = d3.select("body")
     .append("container")
     .style("display", "flex")
